@@ -19,6 +19,7 @@ import 'widgets/add_farm_dialog.dart';
 import 'widgets/add_farm_expense_sheet.dart';
 import 'widgets/add_farm_income_sheet.dart';
 import 'widgets/add_season_dialog.dart';
+import 'widgets/expense_detail_sheet.dart';
 import 'widgets/record_payment_sheet.dart';
 
 class FarmDetailScreen extends ConsumerStatefulWidget {
@@ -685,6 +686,7 @@ class _ExpensesTab extends ConsumerWidget {
                 };
 
                 return AppCard(
+                  onTap: () => ExpenseDetailSheet.show(context, detail: detail),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

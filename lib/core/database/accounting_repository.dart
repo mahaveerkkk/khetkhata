@@ -1071,6 +1071,21 @@ class AccountingRepository {
         );
   }
 
+  Future<int> findOrCreatePerson(String name, {String role = 'Worker'}) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const ValidationException('Person name is required.');
+    }
+    final existing = await getPeople();
+    final lower = trimmed.toLowerCase();
+    for (final p in existing) {
+      if (p.name.trim().toLowerCase() == lower) {
+        return p.id;
+      }
+    }
+    return createPerson(name: trimmed, role: role);
+  }
+
   Future<List<Person>> getPeople() {
     return (db.select(
       db.people,

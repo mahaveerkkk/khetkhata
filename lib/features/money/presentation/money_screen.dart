@@ -4,15 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utilities/money_formatter.dart';
 import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/transaction_row.dart';
 import '../../../shared/models/accounting_models.dart';
 import '../../../shared/providers/accounting_providers.dart';
-import '../../../shared/providers/database_provider.dart';
 import 'widgets/cash_accounts_sheet.dart';
 import 'widgets/money_in_sheet.dart';
 import 'widgets/money_out_sheet.dart';
+import 'widgets/transaction_detail_sheet.dart';
 import 'widgets/transfer_sheet.dart';
 
 class MoneyScreen extends ConsumerStatefulWidget {
@@ -24,6 +23,14 @@ class MoneyScreen extends ConsumerStatefulWidget {
 
 class _MoneyScreenState extends ConsumerState<MoneyScreen> {
   String? _filter; // null | 'money_in' | 'money_out' | 'transfer'
+  String _searchQuery = '';
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +129,26 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _searchCtrl,
+              onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              decoration: InputDecoration(
+                hintText: 'Search by title, person, farm, or category...',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -161,7 +187,19 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
               ),
               error: (e, _) => Text('Error: $e'),
               data: (txs) {
-                if (txs.isEmpty) {
+                final q = _searchQuery.toLowerCase();
+                final filtered = q.isEmpty
+                    ? txs
+                    : txs.where((item) {
+                        final tx = item.transaction;
+                        return tx.title.toLowerCase().contains(q) ||
+                            tx.category.toLowerCase().contains(q) ||
+                            (item.personName?.toLowerCase().contains(q) ??
+                                false) ||
+                            (item.farmName?.toLowerCase().contains(q) ?? false);
+                      }).toList();
+
+                if (filtered.isEmpty) {
                   return const AppCard(
                     child: EmptyStateWidget(
                       icon: Icons.account_balance_wallet_outlined,
@@ -178,9 +216,9 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
                   ),
                   child: Column(
                     children: [
-                      for (var i = 0; i < txs.length; i++) ...[
+                      for (var i = 0; i < filtered.length; i++) ...[
                         if (i > 0) const Divider(),
-                        _buildTxItem(context, txs[i]),
+                        _buildTxItem(context, filtered[i]),
                       ],
                     ],
                   ),
@@ -219,22 +257,7 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> {
       date: tx.date,
       amountPaise: tx.amountPaise,
       kind: kind,
-      onTap: () async {
-        final ok = await AppConfirmDialog.show(
-          context,
-          title: 'Delete Transaction?',
-          message:
-              'Remove "${tx.title}" (${MoneyFormatter.format(tx.amountPaise)})? All cash balances and farm dues will recalculate.',
-          confirmLabel: 'Delete',
-          isDestructive: true,
-        );
-        if (ok) {
-          await ref
-              .read(accountingRepositoryProvider)
-              .deleteCashTransaction(tx.id);
-          invalidateLedger(ref);
-        }
-      },
+      onTap: () => TransactionDetailSheet.show(context, item: item),
     );
   }
 }

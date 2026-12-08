@@ -615,4 +615,17 @@ void main() {
     expect(cycles.length, 1);
     expect(cycles.single.isActive, isTrue);
   });
+
+  test(
+    'findOrCreatePerson auto-creates new worker and reuses existing',
+    () async {
+      final id1 = await repo.findOrCreatePerson('Mohan Lal');
+      final id2 = await repo.findOrCreatePerson('  mohan lal  ');
+      final id3 = await repo.findOrCreatePerson('Kishan');
+      expect(id1, id2);
+      expect(id3, isNot(id1));
+      final all = await repo.getPeople();
+      expect(all.length, 2);
+    },
+  );
 }

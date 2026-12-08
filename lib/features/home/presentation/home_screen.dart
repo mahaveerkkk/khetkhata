@@ -13,6 +13,7 @@ import '../../../core/widgets/transaction_row.dart';
 import '../../../shared/models/accounting_models.dart';
 import '../../../shared/providers/accounting_providers.dart';
 import '../../farms/presentation/widgets/add_farm_dialog.dart';
+import '../../money/presentation/widgets/transaction_detail_sheet.dart';
 import 'widgets/quick_add_sheet.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -120,6 +121,7 @@ class HomeScreen extends ConsumerWidget {
                     icon: Icons.pending_actions_rounded,
                     valueColor: AppColors.warning,
                     iconBgColor: AppColors.warningSoft,
+                    onTap: () => context.go('/money'),
                   ),
                   SummaryMetricCard(
                     label: 'Receivables',
@@ -202,7 +204,7 @@ class HomeScreen extends ConsumerWidget {
                         i++
                       ) ...[
                         if (i > 0) const Divider(),
-                        _buildTxRow(summary.recentTransactions[i]),
+                        _buildTxRow(context, summary.recentTransactions[i]),
                       ],
                     ],
                   ),
@@ -214,7 +216,7 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildTxRow(CashTransactionWithMeta item) {
+  Widget _buildTxRow(BuildContext context, CashTransactionWithMeta item) {
     final tx = item.transaction;
     final kind = switch (tx.type) {
       'money_in' => TransactionKind.credit,
@@ -232,6 +234,7 @@ class HomeScreen extends ConsumerWidget {
       date: tx.date,
       amountPaise: tx.amountPaise,
       kind: kind,
+      onTap: () => TransactionDetailSheet.show(context, item: item),
     );
   }
 }

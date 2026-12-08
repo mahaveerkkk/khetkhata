@@ -11,11 +11,25 @@ import '../../../shared/providers/accounting_providers.dart';
 import 'widgets/add_loan_sheet.dart';
 import 'widgets/add_person_dialog.dart';
 
-class PeopleScreen extends ConsumerWidget {
+class PeopleScreen extends ConsumerStatefulWidget {
   const PeopleScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PeopleScreen> createState() => _PeopleScreenState();
+}
+
+class _PeopleScreenState extends ConsumerState<PeopleScreen> {
+  final _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final peopleAsync = ref.watch(peopleSummariesProvider);
 
     return Scaffold(
@@ -48,84 +62,136 @@ class PeopleScreen extends ConsumerWidget {
             );
           }
 
+          final q = _searchQuery.toLowerCase();
+          final filtered = q.isEmpty
+              ? people
+              : people
+                    .where(
+                      (p) =>
+                          p.person.name.toLowerCase().contains(q) ||
+                          (p.person.role?.toLowerCase().contains(q) ?? false),
+                    )
+                    .toList();
+
           return RefreshIndicator(
             onRefresh: () async => invalidateLedger(ref),
-            child: ListView.separated(
+            child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              itemCount: people.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final item = people[index];
-                return AppCard(
-                  onTap: () => context.push('/people/${item.person.id}'),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: AppColors.primarySoft,
-                        child: Text(
-                          item.person.name[0].toUpperCase(),
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.person.name,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Given: ${MoneyFormatter.format(item.totalGivenPaise)} • Recv: ${MoneyFormatter.format(item.totalReceivedPaise)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (item.outstandingPayablePaise > 0)
-                            StatusBadge(
-                              label:
-                                  'Pay ${MoneyFormatter.format(item.outstandingPayablePaise)}',
-                              tone: BadgeTone.warning,
-                            ),
-                          if (item.outstandingReceivablePaise > 0) ...[
-                            const SizedBox(height: 4),
-                            StatusBadge(
-                              label:
-                                  'Recv ${MoneyFormatter.format(item.outstandingReceivablePaise)}',
-                              tone: BadgeTone.info,
-                            ),
-                          ],
-                          if (item.outstandingPayablePaise == 0 &&
-                              item.outstandingReceivablePaise == 0)
-                            const StatusBadge(
-                              label: 'Settled',
-                              tone: BadgeTone.success,
-                            ),
-                        ],
-                      ),
-                    ],
+              children: [
+                TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  decoration: InputDecoration(
+                    hintText: 'Search person by name...',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: 12),
+                if (filtered.isEmpty)
+                  const AppCard(
+                    child: EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'No matching person',
+                      subtitle: 'Try a different name.',
+                    ),
+                  )
+                else
+                  for (var i = 0; i < filtered.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 10),
+                    _PersonCard(
+                      item: filtered[i],
+                      onTap: () =>
+                          context.push('/people/${filtered[i].person.id}'),
+                    ),
+                  ],
+              ],
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _PersonCard extends StatelessWidget {
+  const _PersonCard({required this.item, required this.onTap});
+
+  final dynamic item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: AppColors.primarySoft,
+            child: Text(
+              item.person.name[0].toUpperCase(),
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.person.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Given: ${MoneyFormatter.format(item.totalGivenPaise)} • Recv: ${MoneyFormatter.format(item.totalReceivedPaise)}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (item.outstandingPayablePaise > 0)
+                StatusBadge(
+                  label:
+                      'Pay ${MoneyFormatter.format(item.outstandingPayablePaise)}',
+                  tone: BadgeTone.warning,
+                ),
+              if (item.outstandingReceivablePaise > 0) ...[
+                const SizedBox(height: 4),
+                StatusBadge(
+                  label:
+                      'Recv ${MoneyFormatter.format(item.outstandingReceivablePaise)}',
+                  tone: BadgeTone.info,
+                ),
+              ],
+              if (item.outstandingPayablePaise == 0 &&
+                  item.outstandingReceivablePaise == 0)
+                const StatusBadge(label: 'Settled', tone: BadgeTone.success),
+            ],
+          ),
+        ],
       ),
     );
   }
