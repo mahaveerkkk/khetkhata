@@ -39,6 +39,15 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       await seedDefaults();
     },
+    onUpgrade: (Migrator m, int from, int to) async {
+      if (from < 2) {
+        await m.addColumn(seasons, seasons.status);
+        await m.addColumn(seasons, seasons.completedAt);
+        await customStatement(
+          "UPDATE seasons SET status = CASE WHEN is_active = 1 THEN 'active' ELSE 'completed' END",
+        );
+      }
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },

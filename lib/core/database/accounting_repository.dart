@@ -164,15 +164,125 @@ class AccountingRepository {
             name: trimmed,
             cropName: Value(_nullIfEmpty(cropName)),
             startDate: Value(startDate),
+            isActive: const Value(true),
+            status: const Value('active'),
           ),
         );
+  }
+
+  Future<void> completeCropCycle(int seasonId) async {
+    final now = DateTime.now();
+    await (db.update(db.seasons)..where((t) => t.id.equals(seasonId))).write(
+      SeasonsCompanion(
+        isActive: const Value(false),
+        status: const Value('completed'),
+        completedAt: Value(now),
+        endDate: Value(now),
+      ),
+    );
   }
 
   Future<List<Season>> getSeasonsForFarm(int farmId) {
     return (db.select(db.seasons)
           ..where((t) => t.farmId.equals(farmId))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.isActive),
+            (t) => OrderingTerm.desc(t.createdAt),
+          ]))
         .get();
+  }
+
+  Future<List<CropCycleSummary>> getCropCycleSummaries(int farmId) async {
+    final farmSeasons = await getSeasonsForFarm(farmId);
+    if (farmSeasons.isEmpty) return [];
+
+    final expenses = await (db.select(
+      db.farmExpenses,
+    )..where((t) => t.farmId.equals(farmId))).get();
+    final incomes = await (db.select(
+      db.incomeEntries,
+    )..where((t) => t.farmId.equals(farmId))).get();
+    final txs =
+        await (db.select(db.cashTransactions)..where(
+              (t) =>
+                  t.farmId.equals(farmId) &
+                  t.type.equals('money_out') &
+                  t.farmExpenseId.isNotNull(),
+            ))
+            .get();
+
+    final paidByExpense = <int, int>{};
+    for (final tx in txs) {
+      paidByExpense[tx.farmExpenseId!] =
+          (paidByExpense[tx.farmExpenseId!] ?? 0) + tx.amountPaise;
+    }
+
+    return farmSeasons.map((season) {
+      final sExpenses = expenses.where((e) => e.seasonId == season.id).toList();
+      final sIncomes = incomes.where((i) => i.seasonId == season.id).toList();
+
+      var cost = 0;
+      var paid = 0;
+      for (final e in sExpenses) {
+        cost += e.totalAmountPaise;
+        paid += (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise);
+      }
+      final income = sIncomes.fold<int>(0, (s, i) => s + i.amountPaise);
+
+      return CropCycleSummary(
+        season: season,
+        totalCostPaise: cost,
+        totalPaidPaise: paid,
+        outstandingPaise: (cost - paid).clamp(0, cost),
+        totalIncomePaise: income,
+        expenseCount: sExpenses.length,
+        incomeCount: sIncomes.length,
+      );
+    }).toList();
+  }
+
+  Future<FarmLifetimeSummary?> getFarmLifetimeSummary(int farmId) async {
+    final farm = await getFarmById(farmId);
+    if (farm == null) return null;
+
+    final cropCycles = await getCropCycleSummaries(farmId);
+    final expenses = await (db.select(
+      db.farmExpenses,
+    )..where((t) => t.farmId.equals(farmId))).get();
+    final incomes = await (db.select(
+      db.incomeEntries,
+    )..where((t) => t.farmId.equals(farmId))).get();
+    final txs =
+        await (db.select(db.cashTransactions)..where(
+              (t) =>
+                  t.farmId.equals(farmId) &
+                  t.type.equals('money_out') &
+                  t.farmExpenseId.isNotNull(),
+            ))
+            .get();
+
+    final paidByExpense = <int, int>{};
+    for (final tx in txs) {
+      paidByExpense[tx.farmExpenseId!] =
+          (paidByExpense[tx.farmExpenseId!] ?? 0) + tx.amountPaise;
+    }
+
+    var totalCost = 0;
+    var totalPaid = 0;
+    for (final e in expenses) {
+      totalCost += e.totalAmountPaise;
+      totalPaid += (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise);
+    }
+    final totalIncome = incomes.fold<int>(0, (s, i) => s + i.amountPaise);
+
+    return FarmLifetimeSummary(
+      farm: farm,
+      totalCostPaise: totalCost,
+      totalPaidPaise: totalPaid,
+      outstandingPaise: (totalCost - totalPaid).clamp(0, totalCost),
+      totalIncomePaise: totalIncome,
+      cropCycles: cropCycles,
+    );
   }
 
   Future<List<FarmSummary>> getFarmSummaries({

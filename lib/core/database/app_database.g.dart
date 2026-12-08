@@ -884,6 +884,27 @@ class $SeasonsTable extends Seasons with TableInfo<$SeasonsTable, Season> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('active'),
+  );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> completedAt = GeneratedColumn<DateTime>(
+    'completed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -905,6 +926,8 @@ class $SeasonsTable extends Seasons with TableInfo<$SeasonsTable, Season> {
     startDate,
     endDate,
     isActive,
+    status,
+    completedAt,
     createdAt,
   ];
   @override
@@ -962,6 +985,21 @@ class $SeasonsTable extends Seasons with TableInfo<$SeasonsTable, Season> {
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(
+          data['completed_at']!,
+          _completedAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1005,6 +1043,14 @@ class $SeasonsTable extends Seasons with TableInfo<$SeasonsTable, Season> {
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}completed_at'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1026,6 +1072,8 @@ class Season extends DataClass implements Insertable<Season> {
   final DateTime? startDate;
   final DateTime? endDate;
   final bool isActive;
+  final String status;
+  final DateTime? completedAt;
   final DateTime createdAt;
   const Season({
     required this.id,
@@ -1035,6 +1083,8 @@ class Season extends DataClass implements Insertable<Season> {
     this.startDate,
     this.endDate,
     required this.isActive,
+    required this.status,
+    this.completedAt,
     required this.createdAt,
   });
   @override
@@ -1053,6 +1103,10 @@ class Season extends DataClass implements Insertable<Season> {
       map['end_date'] = Variable<DateTime>(endDate);
     }
     map['is_active'] = Variable<bool>(isActive);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || completedAt != null) {
+      map['completed_at'] = Variable<DateTime>(completedAt);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -1072,6 +1126,10 @@ class Season extends DataClass implements Insertable<Season> {
           ? const Value.absent()
           : Value(endDate),
       isActive: Value(isActive),
+      status: Value(status),
+      completedAt: completedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedAt),
       createdAt: Value(createdAt),
     );
   }
@@ -1089,6 +1147,8 @@ class Season extends DataClass implements Insertable<Season> {
       startDate: serializer.fromJson<DateTime?>(json['startDate']),
       endDate: serializer.fromJson<DateTime?>(json['endDate']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      status: serializer.fromJson<String>(json['status']),
+      completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -1103,6 +1163,8 @@ class Season extends DataClass implements Insertable<Season> {
       'startDate': serializer.toJson<DateTime?>(startDate),
       'endDate': serializer.toJson<DateTime?>(endDate),
       'isActive': serializer.toJson<bool>(isActive),
+      'status': serializer.toJson<String>(status),
+      'completedAt': serializer.toJson<DateTime?>(completedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -1115,6 +1177,8 @@ class Season extends DataClass implements Insertable<Season> {
     Value<DateTime?> startDate = const Value.absent(),
     Value<DateTime?> endDate = const Value.absent(),
     bool? isActive,
+    String? status,
+    Value<DateTime?> completedAt = const Value.absent(),
     DateTime? createdAt,
   }) => Season(
     id: id ?? this.id,
@@ -1124,6 +1188,8 @@ class Season extends DataClass implements Insertable<Season> {
     startDate: startDate.present ? startDate.value : this.startDate,
     endDate: endDate.present ? endDate.value : this.endDate,
     isActive: isActive ?? this.isActive,
+    status: status ?? this.status,
+    completedAt: completedAt.present ? completedAt.value : this.completedAt,
     createdAt: createdAt ?? this.createdAt,
   );
   Season copyWithCompanion(SeasonsCompanion data) {
@@ -1135,6 +1201,10 @@ class Season extends DataClass implements Insertable<Season> {
       startDate: data.startDate.present ? data.startDate.value : this.startDate,
       endDate: data.endDate.present ? data.endDate.value : this.endDate,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      status: data.status.present ? data.status.value : this.status,
+      completedAt: data.completedAt.present
+          ? data.completedAt.value
+          : this.completedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1149,6 +1219,8 @@ class Season extends DataClass implements Insertable<Season> {
           ..write('startDate: $startDate, ')
           ..write('endDate: $endDate, ')
           ..write('isActive: $isActive, ')
+          ..write('status: $status, ')
+          ..write('completedAt: $completedAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1163,6 +1235,8 @@ class Season extends DataClass implements Insertable<Season> {
     startDate,
     endDate,
     isActive,
+    status,
+    completedAt,
     createdAt,
   );
   @override
@@ -1176,6 +1250,8 @@ class Season extends DataClass implements Insertable<Season> {
           other.startDate == this.startDate &&
           other.endDate == this.endDate &&
           other.isActive == this.isActive &&
+          other.status == this.status &&
+          other.completedAt == this.completedAt &&
           other.createdAt == this.createdAt);
 }
 
@@ -1187,6 +1263,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
   final Value<DateTime?> startDate;
   final Value<DateTime?> endDate;
   final Value<bool> isActive;
+  final Value<String> status;
+  final Value<DateTime?> completedAt;
   final Value<DateTime> createdAt;
   const SeasonsCompanion({
     this.id = const Value.absent(),
@@ -1196,6 +1274,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
     this.startDate = const Value.absent(),
     this.endDate = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.status = const Value.absent(),
+    this.completedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   SeasonsCompanion.insert({
@@ -1206,6 +1286,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
     this.startDate = const Value.absent(),
     this.endDate = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.status = const Value.absent(),
+    this.completedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : farmId = Value(farmId),
        name = Value(name);
@@ -1217,6 +1299,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
     Expression<DateTime>? startDate,
     Expression<DateTime>? endDate,
     Expression<bool>? isActive,
+    Expression<String>? status,
+    Expression<DateTime>? completedAt,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -1227,6 +1311,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
       if (startDate != null) 'start_date': startDate,
       if (endDate != null) 'end_date': endDate,
       if (isActive != null) 'is_active': isActive,
+      if (status != null) 'status': status,
+      if (completedAt != null) 'completed_at': completedAt,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -1239,6 +1325,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
     Value<DateTime?>? startDate,
     Value<DateTime?>? endDate,
     Value<bool>? isActive,
+    Value<String>? status,
+    Value<DateTime?>? completedAt,
     Value<DateTime>? createdAt,
   }) {
     return SeasonsCompanion(
@@ -1249,6 +1337,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       isActive: isActive ?? this.isActive,
+      status: status ?? this.status,
+      completedAt: completedAt ?? this.completedAt,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -1277,6 +1367,12 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<DateTime>(completedAt.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1293,6 +1389,8 @@ class SeasonsCompanion extends UpdateCompanion<Season> {
           ..write('startDate: $startDate, ')
           ..write('endDate: $endDate, ')
           ..write('isActive: $isActive, ')
+          ..write('status: $status, ')
+          ..write('completedAt: $completedAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -6350,6 +6448,8 @@ typedef $$SeasonsTableCreateCompanionBuilder = SeasonsCompanion Function({
   Value<DateTime?> startDate,
   Value<DateTime?> endDate,
   Value<bool> isActive,
+  Value<String> status,
+  Value<DateTime?> completedAt,
   Value<DateTime> createdAt,
 });
 typedef $$SeasonsTableUpdateCompanionBuilder = SeasonsCompanion Function({
@@ -6360,6 +6460,8 @@ typedef $$SeasonsTableUpdateCompanionBuilder = SeasonsCompanion Function({
   Value<DateTime?> startDate,
   Value<DateTime?> endDate,
   Value<bool> isActive,
+  Value<String> status,
+  Value<DateTime?> completedAt,
   Value<DateTime> createdAt,
 });
 
@@ -6404,6 +6506,16 @@ class $$SeasonsTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6457,6 +6569,16 @@ class $$SeasonsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6492,6 +6614,14 @@ class $$SeasonsTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -6532,6 +6662,8 @@ class $$SeasonsTableTableManager
                 Value<DateTime?> startDate = const Value.absent(),
                 Value<DateTime?> endDate = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<DateTime?> completedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SeasonsCompanion(
                 id: id,
@@ -6541,6 +6673,8 @@ class $$SeasonsTableTableManager
                 startDate: startDate,
                 endDate: endDate,
                 isActive: isActive,
+                status: status,
+                completedAt: completedAt,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -6552,6 +6686,8 @@ class $$SeasonsTableTableManager
                 Value<DateTime?> startDate = const Value.absent(),
                 Value<DateTime?> endDate = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<DateTime?> completedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SeasonsCompanion.insert(
                 id: id,
@@ -6561,6 +6697,8 @@ class $$SeasonsTableTableManager
                 startDate: startDate,
                 endDate: endDate,
                 isActive: isActive,
+                status: status,
+                completedAt: completedAt,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

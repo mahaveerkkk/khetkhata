@@ -149,7 +149,15 @@ class BackupService {
         );
         await _insertList(db.people, data['people'] as List, Person.fromJson);
         await _insertList(db.farms, data['farms'] as List, Farm.fromJson);
-        await _insertList(db.seasons, data['seasons'] as List, Season.fromJson);
+        final normalizedSeasons = (data['seasons'] as List).map((raw) {
+          final m = Map<String, dynamic>.from(raw as Map);
+          m.putIfAbsent(
+            'status',
+            () => (m['isActive'] == false) ? 'completed' : 'active',
+          );
+          return m;
+        }).toList();
+        await _insertList(db.seasons, normalizedSeasons, Season.fromJson);
         await _insertList(
           db.farmExpenses,
           data['farmExpenses'] as List,

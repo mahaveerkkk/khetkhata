@@ -35,6 +35,22 @@ final farmSeasonsProvider = FutureProvider.family<List<Season>, int>((
   return ref.watch(accountingRepositoryProvider).getSeasonsForFarm(farmId);
 });
 
+final cropCycleSummariesProvider =
+    FutureProvider.family<List<CropCycleSummary>, int>((ref, farmId) {
+      ref.watch(ledgerRevisionProvider);
+      return ref
+          .watch(accountingRepositoryProvider)
+          .getCropCycleSummaries(farmId);
+    });
+
+final farmLifetimeSummaryProvider =
+    FutureProvider.family<FarmLifetimeSummary?, int>((ref, farmId) {
+      ref.watch(ledgerRevisionProvider);
+      return ref
+          .watch(accountingRepositoryProvider)
+          .getFarmLifetimeSummary(farmId);
+    });
+
 final farmExpensesProvider =
     FutureProvider.family<
       List<FarmExpenseDetail>,

@@ -42,6 +42,55 @@ class FarmSummary {
   int get netProfitPaise => totalIncomePaise - totalCostPaise;
 }
 
+class CropCycleSummary {
+  const CropCycleSummary({
+    required this.season,
+    required this.totalCostPaise,
+    required this.totalPaidPaise,
+    required this.outstandingPaise,
+    required this.totalIncomePaise,
+    required this.expenseCount,
+    required this.incomeCount,
+  });
+
+  final Season season;
+  final int totalCostPaise;
+  final int totalPaidPaise;
+  final int outstandingPaise;
+  final int totalIncomePaise;
+  final int expenseCount;
+  final int incomeCount;
+
+  int get netProfitPaise => totalIncomePaise - totalCostPaise;
+  bool get isCompleted => season.status == 'completed' || !season.isActive;
+  bool get isActive => !isCompleted;
+}
+
+class FarmLifetimeSummary {
+  const FarmLifetimeSummary({
+    required this.farm,
+    required this.totalCostPaise,
+    required this.totalPaidPaise,
+    required this.outstandingPaise,
+    required this.totalIncomePaise,
+    required this.cropCycles,
+  });
+
+  final Farm farm;
+  final int totalCostPaise;
+  final int totalPaidPaise;
+  final int outstandingPaise;
+  final int totalIncomePaise;
+  final List<CropCycleSummary> cropCycles;
+
+  int get netProfitPaise => totalIncomePaise - totalCostPaise;
+  int get cropCycleCount => cropCycles.length;
+  List<CropCycleSummary> get activeCrops =>
+      cropCycles.where((c) => c.isActive).toList();
+  List<CropCycleSummary> get completedCrops =>
+      cropCycles.where((c) => c.isCompleted).toList();
+}
+
 class WorkerAllocationInput {
   const WorkerAllocationInput({
     required this.personId,

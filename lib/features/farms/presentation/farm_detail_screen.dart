@@ -9,6 +9,7 @@ import '../../../core/utilities/money_formatter.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_confirm_dialog.dart';
 import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/summary_metric_card.dart';
 import '../../../shared/models/accounting_models.dart';
@@ -32,10 +33,26 @@ class FarmDetailScreen extends ConsumerStatefulWidget {
 class _FarmDetailScreenState extends ConsumerState<FarmDetailScreen> {
   int? _selectedSeasonId;
 
+  Future<void> _confirmAndCompleteCrop(CropCycleSummary cycle) async {
+    final ok = await AppConfirmDialog.show(
+      context,
+      title: 'Mark Crop as Completed?',
+      message:
+          'Are you sure you want to mark "${cycle.season.name}" as Completed? All its expenses, payments, and income will be preserved in historical records.',
+      confirmLabel: 'Mark as Completed',
+    );
+    if (ok && mounted) {
+      await ref
+          .read(accountingRepositoryProvider)
+          .completeCropCycle(cycle.season.id);
+      invalidateLedger(ref);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final farmAsync = ref.watch(farmByIdProvider(widget.farmId));
-    final seasonsAsync = ref.watch(farmSeasonsProvider(widget.farmId));
+    final lifetimeAsync = ref.watch(farmLifetimeSummaryProvider(widget.farmId));
     final expensesAsync = ref.watch(
       farmExpensesProvider((
         farmId: widget.farmId,
@@ -58,9 +75,16 @@ class _FarmDetailScreenState extends ConsumerState<FarmDetailScreen> {
           );
         }
 
+        final lifetime = lifetimeAsync.valueOrNull;
+        final cropCycles = lifetime?.cropCycles ?? [];
+        final selectedCycle = _selectedSeasonId == null
+            ? null
+            : cropCycles
+                  .where((c) => c.season.id == _selectedSeasonId)
+                  .firstOrNull;
+
         final expenses = expensesAsync.valueOrNull ?? [];
         final incomes = incomesAsync.valueOrNull ?? [];
-        final seasons = seasonsAsync.valueOrNull ?? [];
 
         final totalCost = expenses.fold<int>(
           0,
@@ -93,7 +117,7 @@ class _FarmDetailScreenState extends ConsumerState<FarmDetailScreen> {
                       context,
                       title: 'Delete Farm?',
                       message:
-                          'This will delete "${farm.name}" and all its expenses and income records.',
+                          'This will delete "${farm.name}" and all its crop cycles, expenses, and income records.',
                       confirmLabel: 'Delete',
                       isDestructive: true,
                     );
@@ -122,11 +146,11 @@ class _FarmDetailScreenState extends ConsumerState<FarmDetailScreen> {
             ),
             body: Column(
               children: [
-                _SeasonFilterBar(
-                  seasons: seasons,
+                _CropCycleBar(
+                  cropCycles: cropCycles,
                   selectedSeasonId: _selectedSeasonId,
                   onSelect: (id) => setState(() => _selectedSeasonId = id),
-                  onAddSeason: () async {
+                  onAddCrop: () async {
                     final id = await AddSeasonDialog.show(
                       context,
                       farmId: farm.id,
@@ -139,12 +163,25 @@ class _FarmDetailScreenState extends ConsumerState<FarmDetailScreen> {
                     children: [
                       _OverviewTab(
                         farmId: farm.id,
-                        seasonId: _selectedSeasonId,
+                        selectedCycle: selectedCycle,
+                        lifetime: lifetime,
                         totalCost: totalCost,
                         totalPaid: totalPaid,
                         outstanding: outstanding,
                         totalIncome: totalIncome,
                         netProfit: netProfit,
+                        onSelectCycle: (id) =>
+                            setState(() => _selectedSeasonId = id),
+                        onAddCrop: () async {
+                          final id = await AddSeasonDialog.show(
+                            context,
+                            farmId: farm.id,
+                          );
+                          if (id != null) {
+                            setState(() => _selectedSeasonId = id);
+                          }
+                        },
+                        onCompleteCycle: _confirmAndCompleteCrop,
                       ),
                       _ExpensesTab(
                         farmId: farm.id,
@@ -169,23 +206,23 @@ class _FarmDetailScreenState extends ConsumerState<FarmDetailScreen> {
   }
 }
 
-class _SeasonFilterBar extends StatelessWidget {
-  const _SeasonFilterBar({
-    required this.seasons,
+class _CropCycleBar extends StatelessWidget {
+  const _CropCycleBar({
+    required this.cropCycles,
     required this.selectedSeasonId,
     required this.onSelect,
-    required this.onAddSeason,
+    required this.onAddCrop,
   });
 
-  final List<Season> seasons;
+  final List<CropCycleSummary> cropCycles;
   final int? selectedSeasonId;
   final ValueChanged<int?> onSelect;
-  final VoidCallback onAddSeason;
+  final VoidCallback onAddCrop;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 50,
+      height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -196,18 +233,20 @@ class _SeasonFilterBar extends StatelessWidget {
         children: [
           Center(
             child: ChoiceChip(
-              label: const Text('All Seasons'),
+              label: const Text('Lifetime (All)'),
               selected: selectedSeasonId == null,
               onSelected: (_) => onSelect(null),
             ),
           ),
-          for (final s in seasons) ...[
+          for (final c in cropCycles) ...[
             const SizedBox(width: 8),
             Center(
               child: ChoiceChip(
-                label: Text(s.name),
-                selected: selectedSeasonId == s.id,
-                onSelected: (_) => onSelect(s.id),
+                label: Text(
+                  c.isCompleted ? '${c.season.name} ✓' : c.season.name,
+                ),
+                selected: selectedSeasonId == c.season.id,
+                onSelected: (_) => onSelect(c.season.id),
               ),
             ),
           ],
@@ -215,8 +254,8 @@ class _SeasonFilterBar extends StatelessWidget {
           Center(
             child: ActionChip(
               avatar: const Icon(Icons.add, size: 16),
-              label: const Text('New Season'),
-              onPressed: onAddSeason,
+              label: const Text('+ नई फसल'),
+              onPressed: onAddCrop,
             ),
           ),
         ],
@@ -228,29 +267,98 @@ class _SeasonFilterBar extends StatelessWidget {
 class _OverviewTab extends StatelessWidget {
   const _OverviewTab({
     required this.farmId,
-    required this.seasonId,
+    required this.selectedCycle,
+    required this.lifetime,
     required this.totalCost,
     required this.totalPaid,
     required this.outstanding,
     required this.totalIncome,
     required this.netProfit,
+    required this.onSelectCycle,
+    required this.onAddCrop,
+    required this.onCompleteCycle,
   });
 
   final int farmId;
-  final int? seasonId;
+  final CropCycleSummary? selectedCycle;
+  final FarmLifetimeSummary? lifetime;
   final int totalCost;
   final int totalPaid;
   final int outstanding;
   final int totalIncome;
   final int netProfit;
+  final ValueChanged<int?> onSelectCycle;
+  final VoidCallback onAddCrop;
+  final Future<void> Function(CropCycleSummary) onCompleteCycle;
 
   @override
   Widget build(BuildContext context) {
     final isProfit = netProfit >= 0;
+    final cycles = lifetime?.cropCycles ?? [];
+    final activeNames =
+        lifetime?.activeCrops.map((c) => c.season.name).join(', ') ?? '';
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        if (selectedCycle != null) ...[
+          AppCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              selectedCycle!.season.name,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          StatusBadge(
+                            label: selectedCycle!.isCompleted
+                                ? 'Completed'
+                                : 'Active',
+                            tone: selectedCycle!.isCompleted
+                                ? BadgeTone.neutral
+                                : BadgeTone.success,
+                          ),
+                        ],
+                      ),
+                      if (selectedCycle!.season.startDate != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Sowing: ${DateFormatter.short(selectedCycle!.season.startDate!)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (selectedCycle!.isActive)
+                  OutlinedButton(
+                    onPressed: () => onCompleteCycle(selectedCycle!),
+                    child: const Text('Mark as Completed'),
+                  )
+                else
+                  TextButton(
+                    onPressed: () => onSelectCycle(null),
+                    child: const Text('Lifetime'),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         AppCard(
           backgroundColor: isProfit
               ? AppColors.successSoft
@@ -262,7 +370,9 @@ class _OverviewTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                isProfit ? 'Net Farm Profit' : 'Net Farm Loss',
+                selectedCycle == null
+                    ? (isProfit ? 'Farm Lifetime Profit' : 'Farm Lifetime Loss')
+                    : (isProfit ? 'Crop Net Profit' : 'Crop Net Loss'),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -286,6 +396,17 @@ class _OverviewTab extends StatelessWidget {
                   color: AppColors.textSecondary,
                 ),
               ),
+              if (selectedCycle == null && cycles.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Crop Cycles: ${cycles.length} • Active: ${activeNames.isEmpty ? 'None' : activeNames}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -299,14 +420,18 @@ class _OverviewTab extends StatelessWidget {
           childAspectRatio: 1.55,
           children: [
             SummaryMetricCard(
-              label: 'Total Farming Cost',
+              label: selectedCycle == null
+                  ? 'Historical Cost'
+                  : 'Crop Total Cost',
               value: MoneyFormatter.format(totalCost),
               icon: Icons.agriculture_rounded,
               valueColor: AppColors.expense,
               iconBgColor: AppColors.expenseSoft,
             ),
             SummaryMetricCard(
-              label: 'Total Income',
+              label: selectedCycle == null
+                  ? 'Historical Income'
+                  : 'Crop Total Income',
               value: MoneyFormatter.format(totalIncome),
               icon: Icons.eco_rounded,
               valueColor: AppColors.success,
@@ -326,7 +451,7 @@ class _OverviewTab extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Row(
           children: [
             Expanded(
@@ -334,7 +459,7 @@ class _OverviewTab extends StatelessWidget {
                 onPressed: () => AddFarmExpenseSheet.show(
                   context,
                   initialFarmId: farmId,
-                  initialSeasonId: seasonId,
+                  initialSeasonId: selectedCycle?.season.id,
                 ),
                 icon: const Icon(Icons.add),
                 label: const Text('Add Expense'),
@@ -346,13 +471,165 @@ class _OverviewTab extends StatelessWidget {
                 onPressed: () => AddFarmIncomeSheet.show(
                   context,
                   initialFarmId: farmId,
-                  initialSeasonId: seasonId,
+                  initialSeasonId: selectedCycle?.season.id,
                 ),
                 icon: const Icon(Icons.eco_outlined),
                 label: const Text('Add Income'),
               ),
             ),
           ],
+        ),
+        if (selectedCycle == null) ...[
+          const SizedBox(height: 22),
+          SectionHeader(
+            title: 'Crop Cycles (${cycles.length})',
+            actionLabel: '+ नई फसल',
+            onAction: onAddCrop,
+          ),
+          const SizedBox(height: 10),
+          if (cycles.isEmpty)
+            AppCard(
+              child: EmptyStateWidget(
+                icon: Icons.grass_outlined,
+                title: 'No crop cycles yet',
+                subtitle: 'Tap "+ नई फसल" to track Wheat, Paddy, Sugarcane, or any seasonal crop separately.',
+                actionLabel: '+ नई फसल',
+                onAction: onAddCrop,
+              ),
+            )
+          else
+            ...cycles.map(
+              (cycle) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _CropCycleCard(
+                  cycle: cycle,
+                  onTap: () => onSelectCycle(cycle.season.id),
+                  onComplete: cycle.isActive
+                      ? () => onCompleteCycle(cycle)
+                      : null,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CropCycleCard extends StatelessWidget {
+  const _CropCycleCard({
+    required this.cycle,
+    required this.onTap,
+    this.onComplete,
+  });
+
+  final CropCycleSummary cycle;
+  final VoidCallback onTap;
+  final VoidCallback? onComplete;
+
+  @override
+  Widget build(BuildContext context) {
+    final profit = cycle.netProfitPaise;
+    final isProfit = profit >= 0;
+
+    return AppCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  cycle.season.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              StatusBadge(
+                label: cycle.isCompleted ? 'Completed' : 'Active',
+                tone: cycle.isCompleted ? BadgeTone.neutral : BadgeTone.success,
+              ),
+            ],
+          ),
+          if (cycle.season.startDate != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Sown: ${DateFormatter.short(cycle.season.startDate!)}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _miniStat(
+                  'Cost',
+                  MoneyFormatter.format(cycle.totalCostPaise),
+                  AppColors.expense,
+                ),
+              ),
+              Expanded(
+                child: _miniStat(
+                  'Income',
+                  MoneyFormatter.format(cycle.totalIncomePaise),
+                  AppColors.success,
+                ),
+              ),
+              Expanded(
+                child: _miniStat(
+                  isProfit ? 'Profit' : 'Loss',
+                  MoneyFormatter.format(profit.abs()),
+                  isProfit ? AppColors.success : AppColors.expense,
+                ),
+              ),
+              Expanded(
+                child: _miniStat(
+                  'Due',
+                  MoneyFormatter.format(cycle.outstandingPaise),
+                  cycle.outstandingPaise > 0
+                      ? AppColors.warning
+                      : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          if (onComplete != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: onComplete,
+                child: const Text('Mark as Completed'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _miniStat(String label, String value, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
         ),
       ],
     );

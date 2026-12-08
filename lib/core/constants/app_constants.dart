@@ -4,8 +4,8 @@ class AppConstants {
   static const String appName = 'KhetKhata';
   static const String tagline = 'हर खेत का हिसाब, हर रुपये का रिकॉर्ड।';
   static const String packageId = 'com.khetkhata.app';
-  static const int backupFormatVersion = 1;
-  static const int databaseSchemaVersion = 1;
+  static const int backupFormatVersion = 2;
+  static const int databaseSchemaVersion = 2;
 
   static const List<Map<String, String>> defaultExpenseCategories = [
     {'name': 'Ploughing (जुताई)', 'icon': 'agriculture'},
