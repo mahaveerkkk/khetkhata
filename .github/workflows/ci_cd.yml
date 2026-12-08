@@ -9,7 +9,7 @@ on:
 
 jobs:
   test_and_build_android:
-    name: Analyze, Test & Build Android (Debug APK, Release APK, Release AAB)
+    name: Analyze, Test & Build Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -64,35 +64,13 @@ jobs:
             echo "Release signing secrets not configured; using debug signing fallback."
           fi
 
-      - name: Build Debug APK
-        run: flutter build apk --debug
-
       - name: Build Release APK
         run: flutter build apk --release
-
-      - name: Build Release AAB
-        run: flutter build appbundle --release
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: KhetKhata-Debug-APK
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: KhetKhata-Release-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Release AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: KhetKhata-Release-AAB
-          path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
