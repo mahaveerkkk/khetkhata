@@ -13,6 +13,7 @@ import '../../../core/widgets/transaction_row.dart';
 import '../../../shared/models/accounting_models.dart';
 import '../../../shared/providers/accounting_providers.dart';
 import '../../farms/presentation/widgets/add_farm_dialog.dart';
+import '../../money/presentation/widgets/opening_cash_dialog.dart';
 import '../../money/presentation/widgets/transaction_detail_sheet.dart';
 import 'widgets/quick_add_sheet.dart';
 
@@ -276,18 +277,25 @@ class _CashBalanceHero extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'Offline Ready',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+              InkWell(
+                onTap: () => OpeningCashDialog.show(context),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    '+ Opening Cash',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),

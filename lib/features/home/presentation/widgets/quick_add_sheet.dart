@@ -5,7 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/providers/accounting_providers.dart';
 import '../../../farms/presentation/widgets/add_farm_dialog.dart';
 import '../../../farms/presentation/widgets/add_farm_expense_sheet.dart';
-import '../../../farms/presentation/widgets/add_farm_income_sheet.dart';
+import '../../../farms/presentation/widgets/add_parchi_sheet.dart';
 import '../../../money/presentation/widgets/money_in_sheet.dart';
 import '../../../money/presentation/widgets/money_out_sheet.dart';
 import '../../../people/presentation/widgets/add_loan_sheet.dart';
@@ -66,8 +66,8 @@ class QuickAddSheet extends ConsumerWidget {
               icon: Icons.agriculture_rounded,
               color: AppColors.expense,
               bgColor: AppColors.expenseSoft,
-              title: 'Farm Expense (खेत खर्च)',
-              subtitle: 'Ploughing, seeds, fertilizer, labour, harvesting',
+              title: 'खेत खर्च (Farm Expense)',
+              subtitle: 'Jutai, khad, dawai, pani, ya majduri',
               onTap: () async {
                 Navigator.pop(context);
                 if (farms.isEmpty) {
@@ -82,18 +82,18 @@ class QuickAddSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             _QuickOptionTile(
-              icon: Icons.eco_rounded,
+              icon: Icons.receipt_long_rounded,
               color: AppColors.success,
               bgColor: AppColors.successSoft,
-              title: 'Farm Income / Crop Sale',
-              subtitle: 'Record crop sale or other farm income',
+              title: 'गन्ने की पर्ची / फसल बिक्री',
+              subtitle: 'Parchi no, quintal, mill payment & cutting labour',
               onTap: () async {
                 Navigator.pop(context);
                 if (farms.isEmpty) {
                   await AddFarmDialog.show(context);
                   return;
                 }
-                await AddFarmIncomeSheet.show(
+                await AddParchiSheet.show(
                   context,
                   initialFarmId: farms.first.id,
                 );
@@ -101,23 +101,11 @@ class QuickAddSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             _QuickOptionTile(
-              icon: Icons.arrow_downward_rounded,
-              color: AppColors.primary,
-              bgColor: AppColors.primarySoft,
-              title: 'Money In (पैसे आए)',
-              subtitle: 'Cash received, general income',
-              onTap: () {
-                Navigator.pop(context);
-                MoneyInSheet.show(context);
-              },
-            ),
-            const SizedBox(height: 10),
-            _QuickOptionTile(
-              icon: Icons.arrow_upward_rounded,
+              icon: Icons.home_outlined,
               color: AppColors.warning,
               bgColor: AppColors.warningSoft,
-              title: 'Money Out (पैसे गए)',
-              subtitle: 'Household, general expense, or pay pending farm bill',
+              title: 'घर / अन्य खर्च (Home & General)',
+              subtitle: 'Rashan, bijli, personal kharch ya pending bill pay',
               onTap: () {
                 Navigator.pop(context);
                 MoneyOutSheet.show(context);
@@ -125,14 +113,54 @@ class QuickAddSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             _QuickOptionTile(
-              icon: Icons.handshake_outlined,
-              color: AppColors.info,
-              bgColor: AppColors.infoSoft,
-              title: 'Loan (उधार लिया / दिया)',
-              subtitle: 'Record money borrowed or lent (separate from profit)',
+              icon: Icons.arrow_downward_rounded,
+              color: AppColors.primary,
+              bgColor: AppColors.primarySoft,
+              title: 'पैसे आए / उधार (Money In / Loan)',
+              subtitle: 'Cash received, crop sale, ya udhar liya/diya',
               onTap: () {
                 Navigator.pop(context);
-                AddLoanSheet.show(context);
+                showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: AppColors.surface,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                  ),
+                  builder: (ctx) => SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            leading: const Icon(
+                              Icons.arrow_downward_rounded,
+                              color: AppColors.success,
+                            ),
+                            title: const Text('Money In (पैसे आए)'),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              MoneyInSheet.show(context);
+                            },
+                          ),
+                          ListTile(
+                            leading: const Icon(
+                              Icons.handshake_outlined,
+                              color: AppColors.info,
+                            ),
+                            title: const Text('Loan (उधार लिया / दिया)'),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              AddLoanSheet.show(context);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
               },
             ),
           ],

@@ -79,6 +79,7 @@ class FarmExpenses extends Table {
     onDelete: KeyAction.setNull,
   )();
   TextColumn get description => text().nullable()();
+  BoolColumn get affectsCash => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }

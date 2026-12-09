@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utilities/date_formatter.dart';
+import '../../../../core/utilities/money_formatter.dart';
+import '../../../../core/widgets/amount_input_field.dart';
 import '../../../../shared/providers/accounting_providers.dart';
 import '../../../../shared/providers/database_provider.dart';
 
@@ -25,6 +27,7 @@ class _AddSeasonDialogState extends ConsumerState<AddSeasonDialog> {
   final _formKey = GlobalKey<FormState>();
   final _cropCtrl = TextEditingController();
   final _seasonCtrl = TextEditingController();
+  final _priorSpendCtrl = TextEditingController();
   DateTime? _sowingDate;
   bool _saving = false;
 
@@ -32,6 +35,7 @@ class _AddSeasonDialogState extends ConsumerState<AddSeasonDialog> {
   void dispose() {
     _cropCtrl.dispose();
     _seasonCtrl.dispose();
+    _priorSpendCtrl.dispose();
     super.dispose();
   }
 
@@ -39,17 +43,38 @@ class _AddSeasonDialogState extends ConsumerState<AddSeasonDialog> {
     if (!_formKey.currentState!.validate() || _saving) return;
     setState(() => _saving = true);
     try {
+      final repo = ref.read(accountingRepositoryProvider);
       final crop = _cropCtrl.text.trim();
       final season = _seasonCtrl.text.trim();
       final displayName = '$crop $season';
-      final id = await ref
-          .read(accountingRepositoryProvider)
-          .createSeason(
-            farmId: widget.farmId,
-            name: displayName,
-            cropName: crop,
-            startDate: _sowingDate,
-          );
+      final id = await repo.createSeason(
+        farmId: widget.farmId,
+        name: displayName,
+        cropName: crop,
+        startDate: _sowingDate,
+      );
+
+      final priorPaise =
+          MoneyFormatter.parseRupeesToPaise(_priorSpendCtrl.text) ?? 0;
+      if (priorPaise > 0) {
+        final cats = await repo.getExpenseCategories();
+        final otherCat = cats.firstWhere(
+          (c) => c.name.toLowerCase().contains('other'),
+          orElse: () => cats.first,
+        );
+        await repo.addFarmExpense(
+          farmId: widget.farmId,
+          seasonId: id,
+          categoryId: otherCat.id,
+          title: 'Purana Kharch ($displayName)',
+          totalAmountPaise: priorPaise,
+          workDate: _sowingDate ?? DateTime.now(),
+          paidNowPaise: 0,
+          affectsCash: false,
+          description: 'Already spent before recording in KhetKhata',
+        );
+      }
+
       invalidateLedger(ref);
       if (mounted) Navigator.of(context).pop(id);
     } finally {
@@ -73,7 +98,7 @@ class _AddSeasonDialogState extends ConsumerState<AddSeasonDialog> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
                   labelText: 'Crop Name *',
-                  hintText: 'e.g. Wheat / Paddy / Sugarcane',
+                  hintText: 'e.g. Sugarcane / Wheat / Paddy',
                 ),
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Enter crop name' : null,
@@ -83,7 +108,7 @@ class _AddSeasonDialogState extends ConsumerState<AddSeasonDialog> {
                 controller: _seasonCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Season / Year *',
-                  hintText: 'e.g. 2026–27 or Kharif 2027',
+                  hintText: 'e.g. 2026–27 or 8 Bigha',
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty)
                     ? 'Enter season or year'
@@ -116,6 +141,14 @@ class _AddSeasonDialogState extends ConsumerState<AddSeasonDialog> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 12),
+              AmountInputField(
+                controller: _priorSpendCtrl,
+                label: 'Pehle se laga kharch ₹ (Optional)',
+                hint: '0 (does not reduce today\'s cash)',
+                allowZero: true,
+                validator: (_) => null,
               ),
             ],
           ),

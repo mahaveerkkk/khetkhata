@@ -47,6 +47,9 @@ class AppDatabase extends _$AppDatabase {
           "UPDATE seasons SET status = CASE WHEN is_active = 1 THEN 'active' ELSE 'completed' END",
         );
       }
+      if (from < 3) {
+        await m.addColumn(farmExpenses, farmExpenses.affectsCash);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');

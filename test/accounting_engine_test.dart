@@ -628,4 +628,78 @@ void main() {
       expect(all.length, 2);
     },
   );
+
+  test('Mid-season crop (8 Bigha Ganna): Opening Cash + Purana Kharch + Parchi + Collect Mill Due', () async {
+    await repo.setOpeningCashBalance(amountPaise: 2000000);
+    var dash = await repo.getDashboardSummary();
+    expect(dash.cashBalancePaise, 2000000);
+    expect(dash.totalIncomePaise, 0);
+
+    final farmId = await repo.createFarm(
+      name: 'Ganna Khet',
+      areaText: '8 Bigha',
+    );
+    final seasonId = await repo.createSeason(
+      farmId: farmId,
+      name: 'Sugarcane 2026-27',
+      cropName: 'Sugarcane',
+    );
+    final cats = await repo.getExpenseCategories();
+    await repo.addFarmExpense(
+      farmId: farmId,
+      seasonId: seasonId,
+      categoryId: cats.last.id,
+      title: 'Purana Kharch',
+      totalAmountPaise: 3000000,
+      workDate: DateTime(2026, 10, 1),
+      affectsCash: false,
+    );
+
+    dash = await repo.getDashboardSummary();
+    expect(dash.cashBalancePaise, 2000000);
+    expect(dash.totalFarmingCostPaise, 3000000);
+    expect(dash.outstandingPayablesPaise, 0);
+
+    final incomeId = await repo.recordSugarcaneParchi(
+      farmId: farmId,
+      seasonId: seasonId,
+      parchiNumber: '1042',
+      date: DateTime(2026, 12, 9),
+      weightQuintals: 50,
+      ratePerQuintalPaise: 37000,
+      totalSalePaise: 1850000,
+      receivedPaise: 0,
+      labourCount: 4,
+      labourWagePaise: 200000,
+      labourPaidNowPaise: 200000,
+      labourWorkerName: 'Ramesh',
+    );
+
+    dash = await repo.getDashboardSummary();
+    expect(dash.totalIncomePaise, 1850000);
+    expect(dash.receivablesPaise, 1850000);
+    expect(dash.totalFarmingCostPaise, 3200000);
+    expect(dash.cashBalancePaise, 1800000);
+
+    await repo.collectIncomeReceipt(
+      incomeEntryId: incomeId,
+      amountPaise: 1850000,
+      date: DateTime(2026, 12, 20),
+    );
+
+    dash = await repo.getDashboardSummary();
+    expect(dash.receivablesPaise, 0);
+    expect(dash.cashBalancePaise, 3650000);
+
+    await repo.recordGeneralMoneyOut(
+      title: 'Rashan',
+      category: 'Household Expenses',
+      amountPaise: 150000,
+      date: DateTime(2026, 12, 10),
+    );
+    final spending = await repo.getSpendingBreakdown();
+    expect(spending.farmSpentPaise, 3200000);
+    expect(spending.homeAndGeneralSpentPaise, 150000);
+    expect(spending.totalSpentPaise, 3350000);
+  });
 }

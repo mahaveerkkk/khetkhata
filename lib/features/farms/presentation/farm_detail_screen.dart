@@ -18,6 +18,7 @@ import '../../../shared/providers/database_provider.dart';
 import 'widgets/add_farm_dialog.dart';
 import 'widgets/add_farm_expense_sheet.dart';
 import 'widgets/add_farm_income_sheet.dart';
+import 'widgets/add_parchi_sheet.dart';
 import 'widgets/add_season_dialog.dart';
 import 'widgets/expense_detail_sheet.dart';
 import 'widgets/record_payment_sheet.dart';
@@ -469,16 +470,29 @@ class _OverviewTab extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () => AddFarmIncomeSheet.show(
+                onPressed: () => AddParchiSheet.show(
                   context,
                   initialFarmId: farmId,
                   initialSeasonId: selectedCycle?.season.id,
                 ),
-                icon: const Icon(Icons.eco_outlined),
-                label: const Text('Add Income'),
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('+ गन्ने की पर्ची'),
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => AddFarmIncomeSheet.show(
+              context,
+              initialFarmId: farmId,
+              initialSeasonId: selectedCycle?.season.id,
+            ),
+            icon: const Icon(Icons.eco_outlined),
+            label: const Text('Add Crop Sale / Other Income'),
+          ),
         ),
         if (selectedCycle == null) ...[
           const SizedBox(height: 22),
@@ -830,25 +844,75 @@ class _IncomeTab extends ConsumerWidget {
   final int? seasonId;
   final List<IncomeEntry> incomes;
 
+  Future<void> _collectDialog(
+    BuildContext context,
+    WidgetRef ref,
+    IncomeEntry inc,
+  ) async {
+    final pending = inc.amountPaise - inc.receivedPaise;
+    final ctrl = TextEditingController(
+      text: MoneyFormatter.toEditableString(pending),
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Collect Pending Payment'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Amount Received (₹)',
+            helperText: 'Pending: ${MoneyFormatter.format(pending)}',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final paise = MoneyFormatter.parseRupeesToPaise(ctrl.text);
+      if (paise != null && paise > 0 && paise <= pending) {
+        await ref
+            .read(accountingRepositoryProvider)
+            .collectIncomeReceipt(
+              incomeEntryId: inc.id,
+              amountPaise: paise,
+              date: DateTime.now(),
+            );
+        invalidateLedger(ref);
+      }
+    }
+    ctrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => AddFarmIncomeSheet.show(
+        onPressed: () => AddParchiSheet.show(
           context,
           initialFarmId: farmId,
           initialSeasonId: seasonId,
         ),
         icon: const Icon(Icons.add),
-        label: const Text('Add Income'),
+        label: const Text('+ गन्ने की पर्ची'),
       ),
       body: incomes.isEmpty
           ? EmptyStateWidget(
               icon: Icons.eco_outlined,
               title: 'No farm income recorded',
-              subtitle: 'Record crop sales or other income from this farm.',
-              actionLabel: 'Add Income',
-              onAction: () => AddFarmIncomeSheet.show(
+              subtitle:
+                  'Record Sugarcane Parchi or other crop sales from this farm.',
+              actionLabel: '+ गन्ने की पर्ची',
+              onAction: () => AddParchiSheet.show(
                 context,
                 initialFarmId: farmId,
                 initialSeasonId: seasonId,
@@ -860,69 +924,94 @@ class _IncomeTab extends ConsumerWidget {
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final inc = incomes[index];
+                final pending = inc.amountPaise - inc.receivedPaise;
                 return AppCard(
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.successSoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.eco_rounded,
-                          color: AppColors.success,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              inc.title,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.successSoft,
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${inc.category} • ${DateFormatter.short(inc.incomeDate)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
+                            child: const Icon(
+                              Icons.eco_rounded,
+                              color: AppColors.success,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  inc.title,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${inc.category} • ${DateFormatter.short(inc.incomeDate)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '+${MoneyFormatter.format(inc.amountPaise)}',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.success,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 20),
+                            onPressed: () async {
+                              final ok = await AppConfirmDialog.show(
+                                context,
+                                title: 'Delete Income?',
+                                message:
+                                    'Remove "${inc.title}" from farm income?',
+                                confirmLabel: 'Delete',
+                                isDestructive: true,
+                              );
+                              if (ok) {
+                                await ref
+                                    .read(accountingRepositoryProvider)
+                                    .deleteIncomeEntry(inc.id);
+                                invalidateLedger(ref);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      if (pending > 0) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            StatusBadge(
+                              label:
+                                  'Mill Due: ${MoneyFormatter.format(pending)}',
+                              tone: BadgeTone.warning,
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _collectDialog(context, ref, inc),
+                              child: const Text('Paisa Aaya'),
                             ),
                           ],
                         ),
-                      ),
-                      Text(
-                        '+${MoneyFormatter.format(inc.amountPaise)}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.success,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        onPressed: () async {
-                          final ok = await AppConfirmDialog.show(
-                            context,
-                            title: 'Delete Income?',
-                            message: 'Remove "${inc.title}" from farm income?',
-                            confirmLabel: 'Delete',
-                            isDestructive: true,
-                          );
-                          if (ok) {
-                            await ref
-                                .read(accountingRepositoryProvider)
-                                .deleteIncomeEntry(inc.id);
-                            invalidateLedger(ref);
-                          }
-                        },
-                      ),
+                      ],
                     ],
                   ),
                 );

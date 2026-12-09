@@ -2259,6 +2259,21 @@ class $FarmExpensesTable extends FarmExpenses
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _affectsCashMeta = const VerificationMeta(
+    'affectsCash',
+  );
+  @override
+  late final GeneratedColumn<bool> affectsCash = GeneratedColumn<bool>(
+    'affects_cash',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("affects_cash" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -2295,6 +2310,7 @@ class $FarmExpensesTable extends FarmExpenses
     workerCount,
     personId,
     description,
+    affectsCash,
     createdAt,
     updatedAt,
   ];
@@ -2386,6 +2402,15 @@ class $FarmExpensesTable extends FarmExpenses
         ),
       );
     }
+    if (data.containsKey('affects_cash')) {
+      context.handle(
+        _affectsCashMeta,
+        affectsCash.isAcceptableOrUnknown(
+          data['affects_cash']!,
+          _affectsCashMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -2447,6 +2472,10 @@ class $FarmExpensesTable extends FarmExpenses
         DriftSqlType.string,
         data['${effectivePrefix}description'],
       ),
+      affectsCash: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}affects_cash'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -2475,6 +2504,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
   final int? workerCount;
   final int? personId;
   final String? description;
+  final bool affectsCash;
   final DateTime createdAt;
   final DateTime updatedAt;
   const FarmExpense({
@@ -2488,6 +2518,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
     this.workerCount,
     this.personId,
     this.description,
+    required this.affectsCash,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -2512,6 +2543,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
     if (!nullToAbsent || description != null) {
       map['description'] = Variable<String>(description);
     }
+    map['affects_cash'] = Variable<bool>(affectsCash);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -2537,6 +2569,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
       description: description == null && nullToAbsent
           ? const Value.absent()
           : Value(description),
+      affectsCash: Value(affectsCash),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -2558,6 +2591,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
       workerCount: serializer.fromJson<int?>(json['workerCount']),
       personId: serializer.fromJson<int?>(json['personId']),
       description: serializer.fromJson<String?>(json['description']),
+      affectsCash: serializer.fromJson<bool>(json['affectsCash']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -2576,6 +2610,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
       'workerCount': serializer.toJson<int?>(workerCount),
       'personId': serializer.toJson<int?>(personId),
       'description': serializer.toJson<String?>(description),
+      'affectsCash': serializer.toJson<bool>(affectsCash),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -2592,6 +2627,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
     Value<int?> workerCount = const Value.absent(),
     Value<int?> personId = const Value.absent(),
     Value<String?> description = const Value.absent(),
+    bool? affectsCash,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => FarmExpense(
@@ -2605,6 +2641,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
     workerCount: workerCount.present ? workerCount.value : this.workerCount,
     personId: personId.present ? personId.value : this.personId,
     description: description.present ? description.value : this.description,
+    affectsCash: affectsCash ?? this.affectsCash,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -2628,6 +2665,9 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
       description: data.description.present
           ? data.description.value
           : this.description,
+      affectsCash: data.affectsCash.present
+          ? data.affectsCash.value
+          : this.affectsCash,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -2646,6 +2686,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
           ..write('workerCount: $workerCount, ')
           ..write('personId: $personId, ')
           ..write('description: $description, ')
+          ..write('affectsCash: $affectsCash, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -2664,6 +2705,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
     workerCount,
     personId,
     description,
+    affectsCash,
     createdAt,
     updatedAt,
   );
@@ -2681,6 +2723,7 @@ class FarmExpense extends DataClass implements Insertable<FarmExpense> {
           other.workerCount == this.workerCount &&
           other.personId == this.personId &&
           other.description == this.description &&
+          other.affectsCash == this.affectsCash &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -2696,6 +2739,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
   final Value<int?> workerCount;
   final Value<int?> personId;
   final Value<String?> description;
+  final Value<bool> affectsCash;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   const FarmExpensesCompanion({
@@ -2709,6 +2753,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
     this.workerCount = const Value.absent(),
     this.personId = const Value.absent(),
     this.description = const Value.absent(),
+    this.affectsCash = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -2723,6 +2768,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
     this.workerCount = const Value.absent(),
     this.personId = const Value.absent(),
     this.description = const Value.absent(),
+    this.affectsCash = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
   }) : farmId = Value(farmId),
@@ -2741,6 +2787,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
     Expression<int>? workerCount,
     Expression<int>? personId,
     Expression<String>? description,
+    Expression<bool>? affectsCash,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
   }) {
@@ -2755,6 +2802,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
       if (workerCount != null) 'worker_count': workerCount,
       if (personId != null) 'person_id': personId,
       if (description != null) 'description': description,
+      if (affectsCash != null) 'affects_cash': affectsCash,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -2771,6 +2819,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
     Value<int?>? workerCount,
     Value<int?>? personId,
     Value<String?>? description,
+    Value<bool>? affectsCash,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
   }) {
@@ -2785,6 +2834,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
       workerCount: workerCount ?? this.workerCount,
       personId: personId ?? this.personId,
       description: description ?? this.description,
+      affectsCash: affectsCash ?? this.affectsCash,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -2823,6 +2873,9 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
     if (description.present) {
       map['description'] = Variable<String>(description.value);
     }
+    if (affectsCash.present) {
+      map['affects_cash'] = Variable<bool>(affectsCash.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2845,6 +2898,7 @@ class FarmExpensesCompanion extends UpdateCompanion<FarmExpense> {
           ..write('workerCount: $workerCount, ')
           ..write('personId: $personId, ')
           ..write('description: $description, ')
+          ..write('affectsCash: $affectsCash, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -7143,6 +7197,7 @@ typedef $$FarmExpensesTableCreateCompanionBuilder =
       Value<int?> workerCount,
       Value<int?> personId,
       Value<String?> description,
+      Value<bool> affectsCash,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -7158,6 +7213,7 @@ typedef $$FarmExpensesTableUpdateCompanionBuilder =
       Value<int?> workerCount,
       Value<int?> personId,
       Value<String?> description,
+      Value<bool> affectsCash,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
     });
@@ -7218,6 +7274,11 @@ class $$FarmExpensesTableFilterComposer
 
   ColumnFilters<String> get description => $composableBuilder(
     column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get affectsCash => $composableBuilder(
+    column: $table.affectsCash,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7291,6 +7352,11 @@ class $$FarmExpensesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get affectsCash => $composableBuilder(
+    column: $table.affectsCash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -7349,6 +7415,11 @@ class $$FarmExpensesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get affectsCash => $composableBuilder(
+    column: $table.affectsCash,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -7397,6 +7468,7 @@ class $$FarmExpensesTableTableManager
                 Value<int?> workerCount = const Value.absent(),
                 Value<int?> personId = const Value.absent(),
                 Value<String?> description = const Value.absent(),
+                Value<bool> affectsCash = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => FarmExpensesCompanion(
@@ -7410,6 +7482,7 @@ class $$FarmExpensesTableTableManager
                 workerCount: workerCount,
                 personId: personId,
                 description: description,
+                affectsCash: affectsCash,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),
@@ -7425,6 +7498,7 @@ class $$FarmExpensesTableTableManager
                 Value<int?> workerCount = const Value.absent(),
                 Value<int?> personId = const Value.absent(),
                 Value<String?> description = const Value.absent(),
+                Value<bool> affectsCash = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => FarmExpensesCompanion.insert(
@@ -7438,6 +7512,7 @@ class $$FarmExpensesTableTableManager
                 workerCount: workerCount,
                 personId: personId,
                 description: description,
+                affectsCash: affectsCash,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
               ),

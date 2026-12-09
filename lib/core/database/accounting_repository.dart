@@ -225,7 +225,10 @@ class AccountingRepository {
       var paid = 0;
       for (final e in sExpenses) {
         cost += e.totalAmountPaise;
-        paid += (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise);
+        final expPaid = e.affectsCash
+            ? (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise)
+            : e.totalAmountPaise;
+        paid += expPaid;
       }
       final income = sIncomes.fold<int>(0, (s, i) => s + i.amountPaise);
 
@@ -271,7 +274,10 @@ class AccountingRepository {
     var totalPaid = 0;
     for (final e in expenses) {
       totalCost += e.totalAmountPaise;
-      totalPaid += (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise);
+      final expPaid = e.affectsCash
+          ? (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise)
+          : e.totalAmountPaise;
+      totalPaid += expPaid;
     }
     final totalIncome = incomes.fold<int>(0, (s, i) => s + i.amountPaise);
 
@@ -320,7 +326,9 @@ class AccountingRepository {
       var totalPaid = 0;
       for (final e in farmExpenses) {
         totalCost += e.totalAmountPaise;
-        final paid = (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise);
+        final paid = e.affectsCash
+            ? (paidByExpense[e.id] ?? 0).clamp(0, e.totalAmountPaise)
+            : e.totalAmountPaise;
         totalPaid += paid;
       }
       final totalIncome = farmIncomes.fold<int>(
@@ -382,6 +390,7 @@ class AccountingRepository {
     String? description,
     List<WorkerAllocationInput> workers = const [],
     String? idempotencyKey,
+    bool affectsCash = true,
   }) async {
     if (totalAmountPaise <= 0) {
       throw const ValidationException('Expense amount must be greater than 0.');
@@ -433,6 +442,7 @@ class AccountingRepository {
               ),
               personId: Value(personId),
               description: Value(_nullIfEmpty(description)),
+              affectsCash: Value(affectsCash),
             ),
           );
 
@@ -454,7 +464,7 @@ class AccountingRepository {
         });
       }
 
-      if (paidNowPaise > 0) {
+      if (affectsCash && paidNowPaise > 0) {
         await db
             .into(db.cashTransactions)
             .insert(
@@ -687,10 +697,9 @@ class AccountingRepository {
       final expPayments = payments
           .where((p) => p.farmExpenseId == e.id)
           .toList();
-      final paidAmount = expPayments.fold<int>(
-        0,
-        (sum, p) => sum + p.amountPaise,
-      );
+      final paidAmount = e.affectsCash
+          ? expPayments.fold<int>(0, (sum, p) => sum + p.amountPaise)
+          : e.totalAmountPaise;
       final expWorkers = workers
           .where((w) => w.expenseId == e.id && people.containsKey(w.personId))
           .map(
@@ -1275,9 +1284,20 @@ class AccountingRepository {
       var payable = 0;
       var receivable = 0;
 
-      // Unpaid farm expenses directly assigned to person
+      // Unpaid farm expenses directly assigned to person or via ExpenseWorkers
       for (final exp in unpaidExpenses) {
-        if (exp.expense.personId == p.id) {
+        if (exp.workers.isNotEmpty) {
+          final matchingWorkers = exp.workers
+              .where((w) => w.person.id == p.id)
+              .toList();
+          if (matchingWorkers.isNotEmpty) {
+            final workerSum = matchingWorkers.fold<int>(
+              0,
+              (s, w) => s + w.allocation.wageAmountPaise,
+            );
+            payable += workerSum.clamp(0, exp.outstandingPaise);
+          }
+        } else if (exp.expense.personId == p.id) {
           payable += exp.outstandingPaise;
         }
       }
@@ -1590,6 +1610,352 @@ class AccountingRepository {
       categoryExpenses: categoryExpenses,
       monthlyExpenses: monthlyExpenses,
       seasonReports: seasonReports,
+    );
+  }
+
+  Future<int> setOpeningCashBalance({
+    required int amountPaise,
+    int? accountId,
+    DateTime? date,
+  }) async {
+    if (amountPaise <= 0) {
+      throw const ValidationException(
+        'Opening cash amount must be greater than 0.',
+      );
+    }
+    final resolvedAccountId = accountId ?? await getDefaultAccountId();
+    return db
+        .into(db.cashTransactions)
+        .insert(
+          CashTransactionsCompanion.insert(
+            type: 'money_in',
+            sourceType: 'opening_balance',
+            accountId: resolvedAccountId,
+            amountPaise: amountPaise,
+            category: 'Opening Balance',
+            title: 'Opening Cash Balance',
+            date: date ?? DateTime.now(),
+          ),
+        );
+  }
+
+  Future<int> collectIncomeReceipt({
+    required int incomeEntryId,
+    required int amountPaise,
+    required DateTime date,
+    int? accountId,
+    String? description,
+    String? idempotencyKey,
+  }) async {
+    if (amountPaise <= 0) {
+      throw const ValidationException('Receipt amount must be greater than 0.');
+    }
+    final resolvedAccountId = accountId ?? await getDefaultAccountId();
+
+    return db.transaction(() async {
+      if (idempotencyKey != null) {
+        final dup =
+            await (db.select(db.cashTransactions)
+                  ..where((t) => t.idempotencyKey.equals(idempotencyKey)))
+                .getSingleOrNull();
+        if (dup != null) {
+          throw const DuplicateOperationException(
+            'Duplicate receipt prevented.',
+          );
+        }
+      }
+
+      final income = await (db.select(
+        db.incomeEntries,
+      )..where((t) => t.id.equals(incomeEntryId))).getSingleOrNull();
+      if (income == null) {
+        throw const ValidationException('Income record not found.');
+      }
+      final remaining = income.amountPaise - income.receivedPaise;
+      if (remaining <= 0) {
+        throw const DuplicateOperationException(
+          'This income is already fully received.',
+        );
+      }
+      if (amountPaise > remaining) {
+        throw const ValidationException(
+          'Amount exceeds remaining receivable balance.',
+        );
+      }
+
+      await (db.update(
+        db.incomeEntries,
+      )..where((t) => t.id.equals(incomeEntryId))).write(
+        IncomeEntriesCompanion(
+          receivedPaise: Value(income.receivedPaise + amountPaise),
+        ),
+      );
+
+      return db
+          .into(db.cashTransactions)
+          .insert(
+            CashTransactionsCompanion.insert(
+              type: 'money_in',
+              sourceType: income.farmId != null
+                  ? 'farm_income'
+                  : 'general_income',
+              accountId: resolvedAccountId,
+              amountPaise: amountPaise,
+              category: income.category,
+              title: 'Received: ${income.title}',
+              date: date,
+              farmId: Value(income.farmId),
+              incomeEntryId: Value(income.id),
+              personId: Value(income.personId),
+              idempotencyKey: Value(idempotencyKey),
+              description: Value(_nullIfEmpty(description)),
+            ),
+          );
+    });
+  }
+
+  Future<int> recordSugarcaneParchi({
+    required int farmId,
+    required String parchiNumber,
+    required DateTime date,
+    required double weightQuintals,
+    required int ratePerQuintalPaise,
+    required int totalSalePaise,
+    required int receivedPaise,
+    int? seasonId,
+    int? accountId,
+    String? buyerName,
+    int? labourCount,
+    int labourWagePaise = 0,
+    int labourPaidNowPaise = 0,
+    String? labourWorkerName,
+    String? notes,
+  }) async {
+    if (totalSalePaise <= 0) {
+      throw const ValidationException('Sale amount must be greater than 0.');
+    }
+    if (receivedPaise < 0 || receivedPaise > totalSalePaise) {
+      throw const ValidationException(
+        'Received amount must be between 0 and total sale amount.',
+      );
+    }
+    if (labourWagePaise < 0 ||
+        labourPaidNowPaise < 0 ||
+        labourPaidNowPaise > labourWagePaise) {
+      throw const ValidationException('Invalid labour payment amounts.');
+    }
+
+    final resolvedAccountId = accountId ?? await getDefaultAccountId();
+    final pNum = parchiNumber.trim().isEmpty ? 'Mill' : parchiNumber.trim();
+    final weightStr = weightQuintals > 0
+        ? '${weightQuintals.toStringAsFixed(weightQuintals.truncateToDouble() == weightQuintals ? 0 : 2)}Q'
+        : '';
+    final title = weightStr.isNotEmpty
+        ? 'Parchi #$pNum ($weightStr)'
+        : 'Parchi #$pNum';
+
+    final buyerId = (buyerName != null && buyerName.trim().isNotEmpty)
+        ? await findOrCreatePerson(buyerName.trim(), role: 'Buyer')
+        : null;
+    final workerId =
+        (labourWorkerName != null && labourWorkerName.trim().isNotEmpty)
+        ? await findOrCreatePerson(labourWorkerName.trim(), role: 'Worker')
+        : null;
+
+    final cats = await getExpenseCategories();
+    final harvestCat = cats.firstWhere(
+      (c) =>
+          c.name.toLowerCase().contains('harvest') ||
+          c.name.toLowerCase().contains('labour'),
+      orElse: () => cats.first,
+    );
+
+    return db.transaction(() async {
+      final descParts = <String>[
+        if (weightQuintals > 0) 'Weight: $weightQuintals Q',
+        if (ratePerQuintalPaise > 0)
+          'Rate: ₹${(ratePerQuintalPaise / 100).toStringAsFixed(0)}/Q',
+        if (notes != null && notes.trim().isNotEmpty) notes.trim(),
+      ];
+
+      final incomeId = await db
+          .into(db.incomeEntries)
+          .insert(
+            IncomeEntriesCompanion.insert(
+              farmId: Value(farmId),
+              seasonId: Value(seasonId),
+              personId: Value(buyerId),
+              accountId: resolvedAccountId,
+              title: title,
+              category: 'Sugarcane Parchi',
+              amountPaise: totalSalePaise,
+              receivedPaise: receivedPaise,
+              incomeDate: date,
+              description: Value(
+                descParts.isEmpty ? null : descParts.join(' • '),
+              ),
+            ),
+          );
+
+      if (receivedPaise > 0) {
+        await db
+            .into(db.cashTransactions)
+            .insert(
+              CashTransactionsCompanion.insert(
+                type: 'money_in',
+                sourceType: 'farm_income',
+                accountId: resolvedAccountId,
+                amountPaise: receivedPaise,
+                category: 'Sugarcane Parchi',
+                title: title,
+                date: date,
+                farmId: Value(farmId),
+                incomeEntryId: Value(incomeId),
+                personId: Value(buyerId),
+                description: Value(
+                  descParts.isEmpty ? null : descParts.join(' • '),
+                ),
+              ),
+            );
+      }
+
+      if (labourWagePaise > 0) {
+        final expTitle = 'Parchi #$pNum Labour';
+        final expId = await db
+            .into(db.farmExpenses)
+            .insert(
+              FarmExpensesCompanion.insert(
+                farmId: farmId,
+                seasonId: Value(seasonId),
+                categoryId: harvestCat.id,
+                title: expTitle,
+                totalAmountPaise: labourWagePaise,
+                workDate: date,
+                workerCount: Value(labourCount),
+                personId: Value(workerId),
+                description: Value(
+                  labourCount != null ? '$labourCount workers' : null,
+                ),
+                affectsCash: const Value(true),
+              ),
+            );
+
+        if (labourPaidNowPaise > 0) {
+          await db
+              .into(db.cashTransactions)
+              .insert(
+                CashTransactionsCompanion.insert(
+                  type: 'money_out',
+                  sourceType: 'farm_expense_payment',
+                  accountId: resolvedAccountId,
+                  amountPaise: labourPaidNowPaise,
+                  category: 'Labour & Wages',
+                  title: expTitle,
+                  date: date,
+                  farmId: Value(farmId),
+                  farmExpenseId: Value(expId),
+                  personId: Value(workerId),
+                ),
+              );
+        }
+      }
+
+      return incomeId;
+    });
+  }
+
+  Future<SpendingBreakdownData> getSpendingBreakdown({
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final farmExpenses = await db.select(db.farmExpenses).get();
+    final categories = {
+      for (final c in await db.select(db.expenseCategories).get()) c.id: c.name,
+    };
+    final people = {
+      for (final p in await db.select(db.people).get()) p.id: p.name,
+    };
+    final txs = await db.select(db.cashTransactions).get();
+
+    final filteredFarmExp = farmExpenses.where((e) {
+      if (from != null && e.workDate.isBefore(from)) return false;
+      if (to != null && e.workDate.isAfter(to)) return false;
+      return true;
+    }).toList();
+
+    final filteredHomeOut = txs.where((tx) {
+      if (tx.type != 'money_out') return false;
+      if (tx.sourceType != 'household_expense' &&
+          tx.sourceType != 'personal_expense' &&
+          tx.sourceType != 'general_expense') {
+        return false;
+      }
+      if (from != null && tx.date.isBefore(from)) return false;
+      if (to != null && tx.date.isAfter(to)) return false;
+      return true;
+    }).toList();
+
+    final catMap = <String, int>{};
+    final personMap = <String, int>{};
+
+    var farmSpent = 0;
+    for (final e in filteredFarmExp) {
+      farmSpent += e.totalAmountPaise;
+      final catName = categories[e.categoryId] ?? 'Farm Expense';
+      catMap[catName] = (catMap[catName] ?? 0) + e.totalAmountPaise;
+      if (e.personId != null && people.containsKey(e.personId)) {
+        final pName = people[e.personId]!;
+        personMap[pName] = (personMap[pName] ?? 0) + e.totalAmountPaise;
+      }
+    }
+
+    var homeSpent = 0;
+    for (final tx in filteredHomeOut) {
+      homeSpent += tx.amountPaise;
+      catMap[tx.category] = (catMap[tx.category] ?? 0) + tx.amountPaise;
+      if (tx.personId != null && people.containsKey(tx.personId)) {
+        final pName = people[tx.personId]!;
+        personMap[pName] = (personMap[pName] ?? 0) + tx.amountPaise;
+      }
+    }
+
+    final categoryTotals =
+        catMap.entries
+            .map(
+              (e) => CategoryExpenseSummary(
+                categoryName: e.key,
+                totalPaise: e.value,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
+
+    final personTotals =
+        personMap.entries
+            .map((e) => PersonSpendingSummary(name: e.key, totalPaise: e.value))
+            .toList()
+          ..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
+
+    final allOutTxs = txs.where((tx) {
+      if (tx.type != 'money_out') return false;
+      if (tx.sourceType == 'loan_lent' ||
+          tx.sourceType == 'loan_repayment_out') {
+        return false;
+      }
+      if (from != null && tx.date.isBefore(from)) return false;
+      if (to != null && tx.date.isAfter(to)) return false;
+      return true;
+    }).toList()..sort((a, b) => b.date.compareTo(a.date));
+
+    final hydratedTxs = await _hydrateTransactions(allOutTxs);
+
+    return SpendingBreakdownData(
+      totalSpentPaise: farmSpent + homeSpent,
+      farmSpentPaise: farmSpent,
+      homeAndGeneralSpentPaise: homeSpent,
+      categoryTotals: categoryTotals,
+      personTotals: personTotals,
+      transactions: hydratedTxs,
     );
   }
 

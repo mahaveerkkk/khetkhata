@@ -158,9 +158,14 @@ class BackupService {
           return m;
         }).toList();
         await _insertList(db.seasons, normalizedSeasons, Season.fromJson);
+        final normalizedExpenses = (data['farmExpenses'] as List).map((raw) {
+          final m = Map<String, dynamic>.from(raw as Map);
+          m.putIfAbsent('affectsCash', () => true);
+          return m;
+        }).toList();
         await _insertList(
           db.farmExpenses,
-          data['farmExpenses'] as List,
+          normalizedExpenses,
           FarmExpense.fromJson,
         );
         await _insertList(

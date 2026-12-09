@@ -274,3 +274,28 @@ class ReportsData {
   final List<MonthlyExpenseSummary> monthlyExpenses;
   final List<SeasonReportSummary> seasonReports;
 }
+
+class PersonSpendingSummary {
+  const PersonSpendingSummary({required this.name, required this.totalPaise});
+
+  final String name;
+  final int totalPaise;
+}
+
+class SpendingBreakdownData {
+  const SpendingBreakdownData({
+    required this.totalSpentPaise,
+    required this.farmSpentPaise,
+    required this.homeAndGeneralSpentPaise,
+    required this.categoryTotals,
+    required this.personTotals,
+    required this.transactions,
+  });
+
+  final int totalSpentPaise;
+  final int farmSpentPaise;
+  final int homeAndGeneralSpentPaise;
+  final List<CategoryExpenseSummary> categoryTotals;
+  final List<PersonSpendingSummary> personTotals;
+  final List<CashTransactionWithMeta> transactions;
+}

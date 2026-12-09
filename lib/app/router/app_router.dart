@@ -10,6 +10,7 @@ import '../../features/money/presentation/money_screen.dart';
 import '../../features/people/presentation/people_screen.dart';
 import '../../features/people/presentation/person_detail_screen.dart';
 import '../../features/reports/presentation/reports_screen.dart';
+import '../../features/spending/presentation/spending_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/home',
@@ -46,8 +47,8 @@ final appRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
-              path: '/people',
-              builder: (context, state) => const PeopleScreen(),
+              path: '/spending',
+              builder: (context, state) => const SpendingScreen(),
             ),
           ],
         ),
@@ -61,6 +62,7 @@ final appRouter = GoRouter(
         ),
       ],
     ),
+    GoRoute(path: '/people', builder: (context, state) => const PeopleScreen()),
     GoRoute(
       path: '/farms/:id',
       builder: (context, state) {
@@ -148,9 +150,9 @@ class _MainShellState extends State<_MainShell> {
               label: 'पैसे',
             ),
             NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups_rounded),
-              label: 'लोग',
+              icon: Icon(Icons.pie_chart_outline_rounded),
+              selectedIcon: Icon(Icons.pie_chart_rounded),
+              label: 'खर्च',
             ),
             NavigationDestination(
               icon: Icon(Icons.bar_chart_outlined),

@@ -134,3 +134,14 @@ final reportsDataProvider =
           .watch(accountingRepositoryProvider)
           .getReportsData(from: range.from, to: range.to);
     });
+
+final spendingBreakdownProvider =
+    FutureProvider.family<
+      SpendingBreakdownData,
+      ({DateTime? from, DateTime? to})
+    >((ref, range) {
+      ref.watch(ledgerRevisionProvider);
+      return ref
+          .watch(accountingRepositoryProvider)
+          .getSpendingBreakdown(from: range.from, to: range.to);
+    });

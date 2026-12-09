@@ -24,7 +24,7 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('खेत'), findsOneWidget);
     expect(find.text('पैसे'), findsOneWidget);
-    expect(find.text('लोग'), findsOneWidget);
+    expect(find.text('खर्च'), findsOneWidget);
     expect(find.text('Reports'), findsOneWidget);
     expect(find.text('Available Cash Balance'), findsOneWidget);
 
@@ -36,9 +36,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('पैसे (Cash Ledger)'), findsOneWidget);
 
-    await tester.tap(find.text('लोग'));
+    await tester.tap(find.text('खर्च'));
     await tester.pumpAndSettle();
-    expect(find.text('लोग (People)'), findsOneWidget);
+    expect(find.text('खर्च (Where Spent)'), findsOneWidget);
 
     await tester.tap(find.text('Reports'));
     await tester.pumpAndSettle();
